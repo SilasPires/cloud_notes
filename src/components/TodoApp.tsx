@@ -4,32 +4,52 @@ import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { supabase } from '@/lib/supabaseClient'
 import { ptBR } from 'date-fns/locale'
 import {
   CalendarDays,
   Check,
   Edit2,
+  Info,
   LayoutDashboard,
+  MessageSquareMore,
   Trash,
+  Undo2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Task = {
   text: string
   done: boolean
 }
 
-type View = 'dashboard' | 'calendar'
+type View = 'dashboard' | 'calendar' | 'chat' | 'info'
+type ChatRow = {
+  id: string | number
+  name: string
+  message: string
+  created_at: string
+}
 
 export default function TodoApp() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [newTask, setNewTask] = useState<string>('')
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [currentView, setCurrentView] = useState<View>('dashboard')
+  const [chatInput, setChatInput] = useState('')
+  const [chatLog, setChatLog] = useState<
+    Array<{ name: string; text: string; ts: number }>
+  >([])
   // Estado apenas para a aba Calendário (visual, sem vínculo com tarefas)
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined)
   // Evita sobrescrever o localStorage com [] antes da carga inicial
   const [hydrated, setHydrated] = useState(false)
+  // Dedup das mensagens: evita duplicar a mensagem otimista quando o evento realtime chegar
+  const dedupRef = useRef<Set<string>>(new Set())
+  // Ref para manter o scroll do chat sempre no final
+  const chatScrollRef = useRef<HTMLDivElement | null>(null)
+  // Sentinel no fim da lista para scrollIntoView
+  const chatEndRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     try {
@@ -52,6 +72,20 @@ export default function TodoApp() {
     setHydrated(true)
   }, [])
 
+  // Mantém o scroll do chat sempre no final quando novas mensagens chegam
+  useEffect(() => {
+    if (currentView !== 'chat') return
+    // Tenta rolar até o sentinel; fallback para scrollTop
+    requestAnimationFrame(() => {
+      if (chatEndRef.current) {
+        chatEndRef.current.scrollIntoView({ block: 'end' })
+      } else if (chatScrollRef.current) {
+        const el = chatScrollRef.current
+        el.scrollTop = el.scrollHeight
+      }
+    })
+  }, [chatLog, currentView])
+
   useEffect(() => {
     if (!hydrated) return
     try {
@@ -60,6 +94,63 @@ export default function TodoApp() {
       // ignore write errors
     }
   }, [tasks, hydrated])
+
+  // Chat SSE subscription
+  // Chat Supabase Realtime subscription + initial load
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      const { data, error } = await supabase
+        .from('penduloTodo')
+        .select('id, name, message, created_at')
+        .order('created_at', { ascending: true })
+        .limit(200)
+      if (!mounted) return
+      if (!error && Array.isArray(data)) {
+        setChatLog(
+          (data as ChatRow[]).map((r) => ({
+            name: r.name,
+            text: r.message,
+            ts: new Date(r.created_at).getTime(),
+          }))
+        )
+      }
+    })()
+
+    const channel = supabase
+      .channel('room:penduloTodo')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'penduloTodo',
+        },
+        (payload: { new: ChatRow }) => {
+          const r = payload.new
+          const key = `${r.name ?? 'Anon'}|${r.message ?? ''}`
+          // Se já adicionamos de forma otimista, ignore o eco do realtime
+          if (dedupRef.current.has(key)) {
+            dedupRef.current.delete(key)
+            return
+          }
+          setChatLog((prev) => [
+            ...prev,
+            {
+              name: r.name ?? 'Anon',
+              text: r.message ?? '',
+              ts: r.created_at ? new Date(r.created_at).getTime() : Date.now(),
+            },
+          ])
+        }
+      )
+      .subscribe()
+
+    return () => {
+      mounted = false
+      supabase.removeChannel(channel)
+    }
+  }, [])
 
   const addTask = () => {
     if (!newTask.trim()) return
@@ -120,6 +211,12 @@ export default function TodoApp() {
                 setNewTask(e.target.value)
               }
               className="flex-1"
+              onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  addTask()
+                }
+              }}
             />
             <Button
               onClick={addTask}
@@ -206,14 +303,26 @@ export default function TodoApp() {
                       </p>
                       {/* Sem prazo */}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => deleteTask(idx)}
-                      className="text-red-600 cursor-pointer hover:bg-red-400/10"
-                    >
-                      <Trash className="w-4 h-4" />
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => toggleTask(idx)}
+                        className="text-blue-600 cursor-pointer hover:bg-blue-400/10"
+                        title="Voltar para A fazer"
+                      >
+                        <Undo2 className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => deleteTask(idx)}
+                        className="text-red-600 cursor-pointer hover:bg-red-400/10"
+                        title="Excluir"
+                      >
+                        <Trash className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -224,6 +333,111 @@ export default function TodoApp() {
               )}
             </div>
           </div>
+        </div>
+      </div>
+    )
+  }
+
+  const renderChat = () => {
+    const username =
+      typeof window !== 'undefined'
+        ? (localStorage.getItem('username') || '').trim()
+        : ''
+
+    const send = async () => {
+      const text = chatInput.trim()
+      if (!text || !username) return
+      try {
+        // Otimista: adiciona na UI imediatamente e registra a chave
+        const key = `${username}|${text}`
+        dedupRef.current.add(key)
+        setChatLog((prev) => [
+          ...prev,
+          { name: username, text, ts: Date.now() },
+        ])
+        setChatInput('')
+
+        const { error } = await supabase
+          .from('penduloTodo')
+          .insert({ name: username, message: text })
+        if (error) throw error
+        // Sucesso: quando o realtime chegar, será deduplicado pela chave
+      } catch {
+        // Falha: desfaz a mensagem otimista e limpa a chave
+        const key = `${username}|${text}`
+        if (dedupRef.current.has(key)) dedupRef.current.delete(key)
+        setChatLog((prev) => {
+          for (let i = prev.length - 1; i >= 0; i--) {
+            if (prev[i].name === username && prev[i].text === text) {
+              const copy = [...prev]
+              copy.splice(i, 1)
+              return copy
+            }
+          }
+          return prev
+        })
+      }
+    }
+
+    return (
+      <div className="flex-1 min-h-0 flex flex-col gap-3">
+        <h1 className="text-3xl font-extrabold flex-shrink-0">Chat</h1>
+        <div
+          ref={chatScrollRef}
+          className="border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-black/40 max-h-64 overflow-y-scroll scrolldisableChat rounded-2xl p-3"
+        >
+          {chatLog.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma mensagem ainda.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {chatLog.map((m, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="text-xs text-gray-500 min-w-20">
+                    {new Date(m.ts).toLocaleTimeString('pt-BR', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                  <p>
+                    <span className="font-semibold">{m.name}:</span> {m.text}
+                  </p>
+                </li>
+              ))}
+              <div ref={chatEndRef} />
+            </ul>
+          )}
+        </div>
+        <div className="flex gap-2 flex-shrink-0 sticky bottom-0 z-20 bg-white/70 dark:bg-black/60 backdrop-blur border-t border-gray-200 dark:border-gray-800 pt-2 pb-2">
+          <Input
+            placeholder={
+              username
+                ? 'Escreva uma mensagem…'
+                : 'Defina seu nome no topo para enviar mensagens'
+            }
+            value={chatInput}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setChatInput(e.target.value)
+            }
+            onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                if (username && chatInput.trim()) {
+                  // chama a mesma função de envio
+                  void (async () => await send())()
+                }
+              }
+            }}
+            disabled={!username}
+          />
+          <Button
+            onClick={send}
+            disabled={!username || !chatInput.trim()}
+            className="bg-gradient-to-r from-purple-500 to-blue-500 text-white hover:from-purple-600 hover:to-blue-600 cursor-pointer"
+          >
+            Enviar
+          </Button>
         </div>
       </div>
     )
@@ -241,7 +455,7 @@ export default function TodoApp() {
     return (
       <div className="w-full mb-2">
         <h1 className="text-3xl font-extrabold mb-4">Calendário</h1>
-        <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="w-full max-w-3xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Calendário amplo e interativo */}
           <div className="lg:col-span-2 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-black/40 backdrop-blur shadow-sm p-2">
             <Calendar
@@ -279,11 +493,25 @@ export default function TodoApp() {
     )
   }
 
+  const renderInfo = () => {
+    return (
+      <div className="w-full mb-2">
+        <h1 className="text-3xl font-extrabold mb-4">Informações</h1>
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-black/40 backdrop-blur shadow-sm p-5">
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Este é um painel de informações do aplicativo. Aqui você pode exibir
+            detalhes da versão, créditos, ou dicas de uso.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="w-full h-full backdrop-blur-md text-foreground overflow-hidden">
       <div className="w-full md:w-4/5 max-w-[1200px] mx-auto h-full flex flex-col min-h-0 overflow-hidden pt-2 px-2">
         {/* Navigation */}
-        <div className="flex gap-2 mb-2 flex-shrink-0">
+        <div className="flex gap-2 mb-2 flex-shrink-0 items-center">
           <Button
             variant={currentView === 'dashboard' ? 'outline' : 'default'}
             onClick={() => setCurrentView('dashboard')}
@@ -300,11 +528,35 @@ export default function TodoApp() {
             <CalendarDays className="w-4 h-4" />
             Calendário
           </Button>
+          <Button
+            variant={currentView === 'chat' ? 'outline' : 'default'}
+            onClick={() => setCurrentView('chat')}
+            className="flex items-center gap-2 cursor-pointer"
+          >
+            <MessageSquareMore className="w-4 h-4" />
+            Chat
+          </Button>
+          <div className="flex-1" />
+          <Button
+            variant={currentView === 'info' ? 'outline' : 'default'}
+            onClick={() => setCurrentView('info')}
+            className="flex items-center gap-2 cursor-pointer"
+            title="Informações"
+          >
+            <Info className="w-4 h-4" />
+            Info
+          </Button>
         </div>
 
         {/* Content */}
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {currentView === 'dashboard' ? renderDashboard() : renderCalendar()}
+          {currentView === 'dashboard'
+            ? renderDashboard()
+            : currentView === 'calendar'
+            ? renderCalendar()
+            : currentView === 'chat'
+            ? renderChat()
+            : renderInfo()}
         </div>
       </div>
     </div>

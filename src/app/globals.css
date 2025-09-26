@@ -4,14 +4,13 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
-
   --primary: #8b5cf6; /* Roxo suave */
   --secondary: #f4f4f5; /* Cinza claro */
   --accent: #2563eb; /* Azul destaque */
   --muted: #e5e7eb; /* Cinza médio */
   --destructive: #ef4444; /* Vermelho */
-  /* Fonts (populated by layout font variables) */
-  --font-sans: var(--font-geist-sans, Arial, sans-serif);
+  /* Fonts (populated by layout font variables; now Poppins) */
+  --font-sans: var(--font-geist-sans, 'Poppins', Arial, sans-serif);
   --font-mono: var(--font-geist-mono, monospace);
 }
 
@@ -20,7 +19,6 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
-
     --primary: #a855f7;
     --secondary: #262626;
     --accent: #3b82f6;
@@ -76,6 +74,21 @@ body {
 }
 .scrolldisable::-webkit-scrollbar {
   display: none; /* Safari and Chrome */
+}
+
+.scrolldisableChat {
+  scrollbar-width: none; /* Firefox */
+  display: flex;
+  flex-direction: column;
+  scroll-snap-type: y proximity;
+}
+
+.scrolldisableChat::-webkit-scrollbar {
+  display: none; /* Safari and Chrome */
+}
+
+.scrolldisableChat > * {
+  scroll-snap-align: end;
 }
 
 /* Small responsive helpers */
