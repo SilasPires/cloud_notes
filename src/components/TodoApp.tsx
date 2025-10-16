@@ -10,13 +10,19 @@ import {
   CalendarDays,
   Check,
   Edit2,
+  ExternalLink,
+  Globe,
   Info,
+  Instagram,
   LayoutDashboard,
+  Mail,
+  MessageCircle,
   MessageSquareMore,
   Trash,
   Undo2,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Empresa } from './Variables'
 
 type Task = {
   text: string
@@ -497,11 +503,127 @@ export default function TodoApp() {
     return (
       <div className="w-full mb-2">
         <h1 className="text-3xl font-extrabold mb-4">Informações</h1>
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-black/40 backdrop-blur shadow-sm p-5">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            Este é um painel de informações do aplicativo. Aqui você pode exibir
-            detalhes da versão, créditos, ou dicas de uso.
-          </p>
+        <div className="max-w-4xl mx-auto space-y-6">
+          {/* Termos + Créditos (inline com tooltip) */}
+          <div className="relative z-[70] flex items-center gap-6 w-full">
+            {/* Termos de Uso */}
+            <div className="overflow-visible group">
+              <div className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-help">
+                <Info className="w-4 h-4 text-blue-600" />
+                <span>Termos de uso de imagem / logos</span>
+              </div>
+              <div className="absolute left-0 top-full mt-2 w-full bg-white/95 dark:bg-gray-800/95 rounded-lg shadow-lg p-4 opacity-0 invisible pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-hover:visible transition-all duration-200 z-[9999]">
+                <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">
+                  A logo utilizada neste aplicativo está sujeita aos nossos
+                  termos de uso. Para questões sobre direitos autorais, remoção
+                  da imagem ou para não aceitar os termos de uso, entre em
+                  contato conosco através do email:
+                </p>
+                <a
+                  href="mailto:contato@pendulocompany.com.br"
+                  className="inline-flex items-center gap-2 text-blue-600 dark:text-blue-400 hover:underline text-sm"
+                >
+                  <Mail className="w-4 h-4" />
+                  contato@pendulocompany.com.br
+                </a>
+              </div>
+            </div>
+
+            {/* Créditos */}
+            <div className="overflow-visible group">
+              <div className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-help">
+                <Info className="w-4 h-4 text-purple-600" />
+                <span>Créditos</span>
+              </div>
+              <div className="absolute left-0 top-full mt-2 w-full bg-white/95 dark:bg-gray-800/95 rounded-lg shadow-lg p-4 opacity-0 invisible pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-hover:visible transition-all duration-200 z-[9999]">
+                <p className="text-sm text-gray-700 dark:text-gray-300">
+                  © {new Date().getFullYear()} Pêndulo & Co. Todos os direitos
+                  reservados.
+                  <br />
+                  Aplicativo desenvolvido por Pêndulo & Co. para {Empresa()}.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Contatos e Redes Sociais */}
+          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-black/40 backdrop-blur shadow-sm p-5">
+            <h2 className="text-xl font-semibold mb-3 text-gray-800 dark:text-gray-100">
+              Entre em Contato
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <a
+                href="https://instagram.com/co.pendulo"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <Instagram className="w-5 h-5 text-pink-600" />
+                <div>
+                  <p className="font-medium text-gray-800 dark:text-gray-100">
+                    Instagram
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    @co.pendulo
+                  </p>
+                </div>
+                <ExternalLink className="w-4 h-4 text-gray-400 ml-auto" />
+              </a>
+
+              <a
+                href="mailto:contato@pendulocompany.com.br"
+                className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <Mail className="w-5 h-5 text-blue-600" />
+                <div>
+                  <p className="font-medium text-gray-800 dark:text-gray-100">
+                    Email
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    contato@pendulocompany.com.br
+                  </p>
+                </div>
+              </a>
+
+              <a
+                href="https://pendulocompany.com.br"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <Globe className="w-5 h-5 text-green-600" />
+                <div>
+                  <p className="font-medium text-gray-800 dark:text-gray-100">
+                    Website
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    pendulocompany.com.br
+                  </p>
+                </div>
+                <ExternalLink className="w-4 h-4 text-gray-400 ml-auto" />
+              </a>
+
+              <a
+                href="https://wa.me/77988716707"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <MessageCircle className="w-5 h-5 text-green-500" />
+                <div>
+                  <p className="font-medium text-gray-800 dark:text-gray-100">
+                    WhatsApp
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    (77) 98871-6707
+                  </p>
+                </div>
+                <ExternalLink className="w-4 h-4 text-gray-400 ml-auto" />
+              </a>
+            </div>
+          </div>
+
+          {/* Créditos removidos (agora inline ao lado de Termos) */}
         </div>
       </div>
     )
